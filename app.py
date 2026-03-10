@@ -1,6 +1,8 @@
 from flask import Flask, request, Response
 import plivo
 import os
+from dotenv import load_dotenv
+load_dotenv()
 
 app = Flask(__name__)
 
@@ -42,13 +44,23 @@ def make_call():
 
 @app.route("/level1", methods=["POST"])
 def level1():
-    return """
+    xml = """
     <Response>
-        <GetInput action="https://cactoid-disgruntledly-helena.ngrok-free.dev/level2" method="POST" numDigits="1">
-            <Speak>Press 1 for English. Press 2 for Spanish.</Speak>
+        <GetInput action="https://cactoid-disgruntledly-helena.ngrok-free.dev/level2"
+                  method="POST"
+                  numDigits="1"
+                  timeout="5"
+                  retries="2">
+            <Speak>
+                Press 1 for English.
+                Press 2 for Spanish.
+            </Speak>
         </GetInput>
+
+        <Speak>No input received. Goodbye.</Speak>
     </Response>
     """
+    return Response(xml, mimetype="text/xml")
 
 
 @app.route("/level2", methods=["POST"])
@@ -75,21 +87,49 @@ def level2():
         return Response(xml, mimetype="text/xml")
 
     else:
-        return """
+        xml = """
         <Response>
-            <Speak>Invalid input. Try again.</Speak>
-            <Redirect>/level1</Redirect>
+            <Speak>Invalid selection. Returning to main menu.</Speak>
+            <Redirect method="POST">
+                https://cactoid-disgruntledly-helena.ngrok-free.dev/level1
+            </Redirect>
         </Response>
         """
+        return Response(xml, mimetype="text/xml")
     
 @app.route("/dial-status", methods=["POST"])
 def dial_status():
+    dial_status = request.form.get("DialStatus")
+
     print("Dial status webhook hit")
     print(request.form)
 
-    return Response("""
+    if dial_status == "completed":
+        message = "The call has ended successfully. Goodbye."
+    elif dial_status == "busy":
+        message = "The associate line is busy. Returning to main menu."
+        return Response(f"""
+        <Response>
+            <Speak>{message}</Speak>
+            <Redirect method="POST">
+                https://cactoid-disgruntledly-helena.ngrok-free.dev/level1
+            </Redirect>
+        </Response>
+        """, mimetype="text/xml")
+    else:
+        message = "The call could not be connected. Returning to main menu."
+        return Response(f"""
+        <Response>
+            <Speak>{message}</Speak>
+            <Redirect method="POST">
+                https://cactoid-disgruntledly-helena.ngrok-free.dev/level1
+            </Redirect>
+        </Response>
+        """, mimetype="text/xml")
+
+    return Response(f"""
     <Response>
-        <Speak>The call could not be completed.</Speak>
+        <Speak>{message}</Speak>
     </Response>
     """, mimetype="text/xml")
 
